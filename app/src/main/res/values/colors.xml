@@ -1,0 +1,9 @@
+<resources>
+    <color name="window">#EEF3F1</color>
+    <color name="widget">#FFFFFF</color>
+    <color name="widget_text">#10201D</color>
+    <color name="widget_note">#50625E</color>
+    <color name="widget_soft">#E1EAE7</color>
+    <color name="accent">#0B6F65</color>
+    <color name="record">#CC3B22</color>
+</resources>

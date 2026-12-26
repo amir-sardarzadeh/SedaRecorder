@@ -1,0 +1,7 @@
+<!-- Asks for no events and no screen content, so this service can't see what the user does. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/call_service_description"
+    android:settingsActivity="com.seda.recorder.MainActivity"
+    android:summary="@string/call_service_summary" />

@@ -1,0 +1,6 @@
+<!-- Made by tools/make-icons.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M4.8,7.5h2.7L9.2,5h5.6l1.7,2.5h2.7a1.6,1.6 0 0,1 1.6,1.6v8.3a1.6,1.6 0 0,1 -1.6,1.6H4.8a1.6,1.6 0 0,1 -1.6,-1.6V9.1a1.6,1.6 0 0,1 1.6,-1.6zM8.7,13a3.3,3.3 0 1,0 6.6,0a3.3,3.3 0 1,0 -6.6,0z" />
+</vector>

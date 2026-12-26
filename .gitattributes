@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.aar binary
+*.onnx binary
+*.wav binary
+*.flac binary
+*.aac binary
+*.h264 binary
