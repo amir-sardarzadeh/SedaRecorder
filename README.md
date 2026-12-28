@@ -53,6 +53,11 @@ Everything stays on the phone. No ads, no account.
 **Tuner**
 - Guitar, bass, ukulele, violin, viola, cello, setar, tar, kamancheh, oud, bağlama and santur, with
   reference notes, quarter tones (koron, sori) and an adjustable A4.
+- Scroll the octave and note rows to play any chromatic reference. Choose Low pitch sensitivity
+  in Settings → Notes and tuning for a steadier reading with vibrato.
+- Select a Persian dastgāh to tune to its reference pitches and hear them as synthesized piano,
+  ney, violin or tār. The presets use 50-cent korons and draw on the
+  [Foundation for Iranian Studies' modal scales](https://fis-iran.org/ebook/persian-system-of-modes/).
 
 **Look**
 - Light and dark, following the phone. Also sideways, on tablets and with large text.

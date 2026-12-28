@@ -71,7 +71,7 @@ fun SettingsScreen(onBack: () -> Unit, onSpeech: () -> Unit, onHelp: () -> Unit,
             Chips(stringResource(R.string.note_names), listOf(NoteNames.LETTERS to "C D E", NoteNames.SOLFEGE to "Do Re Mi"), options.notes.names) { names ->
                 store.change { it.copy(notes = it.notes.copy(names = names)) }
             }
-            TuningSettings(options.notes) { notes -> store.change { it.copy(notes = notes) } }
+            TuningSettings(options, store::change)
         }
         Group { LinkRow(stringResource(R.string.about), stringResource(R.string.version, BuildConfig.VERSION_NAME), R.drawable.ic_info, onAbout) }
         Note(stringResource(R.string.where_files, Shelf.SOUND.folder, Shelf.VIDEO.folder), Modifier.padding(horizontal = 16.dp))

@@ -14,17 +14,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -32,9 +36,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,13 +67,22 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.seda.recorder.Options
 import com.seda.recorder.R
 import com.seda.recorder.app
 import com.seda.recorder.record.Recorder
 import com.seda.recorder.sound.NoteStyle
 import com.seda.recorder.sound.Notes
+import com.seda.recorder.tuner.Dastgah
+import com.seda.recorder.tuner.HIGHEST_REFERENCE_PITCH
 import com.seda.recorder.tuner.Instrument
+import com.seda.recorder.tuner.PitchSensitivity
+import com.seda.recorder.tuner.ReferenceVoice
+import com.seda.recorder.tuner.TunerPitch
+import com.seda.recorder.tuner.dastgahNoteLabel
 import com.seda.recorder.tuner.playTone
+import com.seda.recorder.tuner.referenceOctaves
+import com.seda.recorder.tuner.referencePitches
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -73,49 +90,63 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** What the tuner compares the sound with: the nearest string of the chosen instrument, or the nearest note. */
-private class Target(val label: String, val cents: Float, val string: Int?)
+private class Target(val label: String, val cents: Float)
 
-private fun target(pitch: Float, instrument: Instrument?, style: NoteStyle): Target {
+private fun target(pitch: Float, instrument: Instrument?, dastgah: Dastgah?, style: NoteStyle): Target {
     val midi = pitch + Notes.midi(440f, style.a4) - 69
-    if (instrument == null) return Notes.nearestMidi(midi, style).let { Target(it.label, it.cents, null) }
-    val string = instrument.strings.distinct().minBy { abs(it - midi) }
-    return Target(Notes.label(string, style.names), (midi - string) * 100, string)
+    if (instrument != null) {
+        val string = instrument.strings.minBy { abs(it - midi) }
+        return Target(Notes.label(string, style.names), (midi - string) * 100)
+    }
+    if (dastgah != null) {
+        val note = dastgah.nearest(midi)
+        return Target(dastgahNoteLabel(note, style.names), (midi - note) * 100)
+    }
+    return Notes.nearestMidi(midi, style).let { Target(it.label, it.cents) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TunerScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = context.app.options
     val options by store.options.collectAsStateWithLifecycle()
     val instrument = Instrument.entries.firstOrNull { it.name == options.instrument }
+    val dastgah = options.dastgah.takeIf { instrument == null }
+    val voice = options.dastgahVoice.takeIf { dastgah != null }
+    val style = options.notes
+    var octave by rememberSaveable { mutableIntStateOf(4) }
+    val pitches = remember(instrument, dastgah, octave, style.quarterTones) {
+        when {
+            instrument != null -> instrument.strings.distinct().map(Int::toFloat)
+            dastgah != null -> dastgah.pitches(octave).filter { it <= HIGHEST_REFERENCE_PITCH }
+            else -> referencePitches(octave, style.quarterTones)
+        }
+    }
 
     fun granted() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     var allowed by remember { mutableStateOf(granted()) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = granted() }
-    var tone by remember { mutableStateOf<Int?>(null) }
-    val listening = allowed && tone == null
+    var tone by remember { mutableStateOf<Float?>(null) }
+    val requested = tone
+    val playing = requested?.takeIf { it in pitches }
+    val listening = allowed && playing == null
     LifecycleStartEffect(listening) {
         if (listening) Recorder.watch(true)
         onStopOrDispose { if (listening) Recorder.watch(false) }
     }
     LifecycleStartEffect(Unit) { onStopOrDispose { tone = null } }
-    LaunchedEffect(tone, options.notes.a4) { tone?.let { playTone(Notes.frequency(it.toFloat(), options.notes.a4)) } }
+    LaunchedEffect(requested, playing, style.a4, voice) {
+        if (playing != null) playTone(Notes.frequency(playing, style.a4), voice)
+        if (tone == requested) tone = null
+    }
 
-    // The needle glides, and stays for a moment after a string has faded.
+    val sensitivity by rememberUpdatedState(options.tunerSensitivity)
     var pitch by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(listening) {
-        var quiet = 0
         pitch = 0f
+        val tracker = TunerPitch()
         if (listening) Recorder.live.count.collect {
-            val now = Recorder.live.pitch
-            if (now > 0) {
-                pitch = if (pitch > 0 && abs(now - pitch) < 0.6f) pitch + (now - pitch) * 0.25f else now
-                quiet = 0
-            } else if (++quiet > 40) {
-                pitch = 0f
-            }
+            pitch = tracker.update(Recorder.live.pitch, sensitivity)
         }
     }
 
@@ -128,14 +159,46 @@ fun TunerScreen(modifier: Modifier = Modifier) {
                     Button({ ask.launch(Manifest.permission.RECORD_AUDIO) }) { Text(stringResource(R.string.permission_button)) }
                 }
             }
-            val now = if (pitch > 0) target(pitch, instrument, options.notes) else null
-            Meter(now, pitch, options.notes)
+            val now = if (listening && pitch > 0) target(pitch, instrument, dastgah, style) else null
+            Meter(now, pitch, style)
 
-            val strings = instrument?.strings?.distinct() ?: listOf(69)
-            Group(stringResource(if (instrument == null) R.string.reference_note else R.string.strings)) {
+            Group(stringResource(if (instrument == null) R.string.reference_notes else R.string.strings)) {
+                if (instrument == null) DastgahPicker(dastgah) { selected ->
+                    tone = null
+                    store.change { it.copy(dastgah = selected) }
+                }
+                if (voice != null) Chips(
+                    stringResource(R.string.reference_instrument),
+                    ReferenceVoice.entries.map { it to stringResource(it.label) },
+                    voice,
+                ) { selected ->
+                    if (selected != voice) tone = null
+                    store.change { it.copy(dastgahVoice = selected) }
+                }
                 Cell {
-                    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
-                        for (string in strings) StringButton(Notes.label(string, options.notes.names), tone == string, now?.string == string) { tone = if (tone == string) null else string }
+                    if (instrument == null) {
+                        Text(stringResource(R.string.octave), style = MaterialTheme.typography.titleMedium)
+                        LazyRow(
+                            Modifier.fillMaxWidth(),
+                            state = rememberLazyListState((octave - referenceOctaves.first - 2).coerceAtLeast(0)),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(referenceOctaves.count()) { index ->
+                                val value = referenceOctaves.first + index
+                                Pill(octave == value, value.toString()) {
+                                    if (octave != value) tone = null
+                                    octave = value
+                                }
+                            }
+                        }
+                    }
+                    key(instrument, dastgah, octave, style.quarterTones) {
+                        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(pitches, key = { it }) { note ->
+                                val label = if (dastgah == null) Notes.nearestMidi(note, style).label else dastgahNoteLabel(note, style.names)
+                                ReferenceNoteButton(label, playing == note, now?.label == label) { tone = if (playing == note) null else note }
+                            }
+                        }
                     }
                     Note(stringResource(R.string.strings_note), Modifier.align(Alignment.CenterHorizontally))
                 }
@@ -148,32 +211,57 @@ fun TunerScreen(modifier: Modifier = Modifier) {
                     store.change { it.copy(instrument = name) }
                 }
             }
-            Group { TuningSettings(options.notes) { notes -> store.change { it.copy(notes = notes) } } }
+            Group { TuningSettings(options, store::change) }
         }
     }
 }
 
-/** Plays the note of a string. It lights up while it plays, and when the tuner hears that string. */
 @Composable
-private fun StringButton(label: String, playing: Boolean, heard: Boolean, onClick: () -> Unit) {
+private fun DastgahPicker(selected: Dastgah?, onSelect: (Dastgah?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        LinkRow(stringResource(R.string.dastgah), stringResource(selected?.label ?: R.string.chromatic)) { open = true }
+        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
+            for (mode in listOf(null) + Dastgah.entries) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(mode?.label ?: R.string.chromatic)) },
+                    onClick = { open = false; onSelect(mode) },
+                    trailingIcon = if (mode == selected) ({ SmallIcon(R.drawable.ic_check) }) else null,
+                )
+            }
+        }
+    }
+}
+
+/** Lights up while the reference note plays and when the tuner hears it. */
+@Composable
+private fun ReferenceNoteButton(label: String, playing: Boolean, heard: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val back by animateColorAsState(if (playing) colors.primary else if (heard) colors.primaryContainer else colors.secondaryContainer, label = "string")
     val front = if (playing) colors.onPrimary else if (heard) colors.onPrimaryContainer else colors.onSecondaryContainer
     Column(
-        Modifier.size(60.dp).clip(CircleShape).background(back).clickable(role = Role.Button, onClick = onClick).semantics { selected = playing || heard },
+        Modifier.widthIn(min = 60.dp).heightIn(min = 60.dp).clip(CircleShape).background(back)
+            .clickable(role = Role.Button, onClick = onClick).semantics { selected = playing || heard }.padding(horizontal = 10.dp, vertical = 4.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
         if (playing) Icon(painterResource(R.drawable.ic_speaker), null, Modifier.size(16.dp), front)
-        FitText(label, MaterialTheme.typography.titleMedium, Modifier.padding(horizontal = 6.dp), front)
+        Text(label, color = front, maxLines = 1, style = MaterialTheme.typography.titleMedium)
     }
 }
 
 @Composable
-fun TuningSettings(notes: NoteStyle, onChange: (NoteStyle) -> Unit) {
+fun TuningSettings(options: Options, change: Change) {
+    val notes = options.notes
+    Chips(
+        stringResource(R.string.pitch_sensitivity), PitchSensitivity.entries.map { it to stringResource(it.label) },
+        options.tunerSensitivity, stringResource(R.string.pitch_sensitivity_note),
+    ) { sensitivity -> change { it.copy(tunerSensitivity = sensitivity) } }
     Labelled(stringResource(R.string.a4), "${notes.a4.roundToInt()} Hz") {
-        Slider(notes.a4, { onChange(notes.copy(a4 = it.roundToInt().toFloat())) }, valueRange = 415f..466f)
+        Slider(notes.a4, { a4 -> change { it.copy(notes = it.notes.copy(a4 = a4.roundToInt().toFloat())) } }, valueRange = 415f..466f)
     }
-    SwitchRow(stringResource(R.string.quarter_tones), stringResource(R.string.quarter_tones_note), notes.quarterTones) { onChange(notes.copy(quarterTones = it)) }
+    SwitchRow(stringResource(R.string.quarter_tones), stringResource(R.string.quarter_tones_note), notes.quarterTones) { on ->
+        change { it.copy(notes = it.notes.copy(quarterTones = on)) }
+    }
 }
 
 @Composable

@@ -16,6 +16,9 @@ import com.seda.recorder.sound.NoteStyle
 import com.seda.recorder.sound.SoundSettings
 import com.seda.recorder.speech.Engine
 import com.seda.recorder.speech.Language
+import com.seda.recorder.tuner.Dastgah
+import com.seda.recorder.tuner.PitchSensitivity
+import com.seda.recorder.tuner.ReferenceVoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -84,6 +87,9 @@ data class Options(
     val playerView: FrequencyView = FrequencyView.HISTORY,
     val notes: NoteStyle = NoteStyle(),
     val instrument: String = "",
+    val tunerSensitivity: PitchSensitivity = PitchSensitivity.MEDIUM,
+    val dastgah: Dastgah? = null,
+    val dastgahVoice: ReferenceVoice = ReferenceVoice.PIANO,
     val liveText: Boolean = false,
     val language: Language = Language.PERSIAN,
     val engine: Engine = Engine.PHONE,
@@ -134,7 +140,9 @@ internal fun toJson(o: Options): JSONObject = JSONObject()
     .put("skipSilence", o.skipSilence).put("silenceDb", o.silenceDb.toDouble()).put("stopAfter", o.stopAfterMinutes)
     .put("keepScreenOn", o.keepScreenOn).put("view", o.view.name).put("playerView", o.playerView.name)
     .put("noteNames", o.notes.names.name).put("quarterTones", o.notes.quarterTones).put("a4", o.notes.a4.toDouble())
-    .put("instrument", o.instrument).put("liveText", o.liveText).put("language", o.language.name)
+    .put("instrument", o.instrument).put("tunerSensitivity", o.tunerSensitivity.name)
+    .put("dastgah", o.dastgah?.name).put("dastgahVoice", o.dastgahVoice.name)
+    .put("liveText", o.liveText).put("language", o.language.name)
     .put("engine", o.engine.name).put("smooth", o.smooth).put("calls", o.calls.name)
     .put("screenInput", o.screen.input.name).put("screenPhoneVolume", o.screen.phoneVolume.toDouble()).put("screenQuality", o.screen.quality)
     .put("screenFps", o.screen.fps).put("screenShape", o.screen.shape.name).put("screenOneApp", o.screen.oneApp)
@@ -165,6 +173,9 @@ internal fun fromJson(j: JSONObject): Options {
         playerView = pick(j.optString("playerView"), d.playerView),
         notes = NoteStyle(pick(j.optString("noteNames"), NoteNames.LETTERS), j.optBoolean("quarterTones"), j.optDouble("a4", 440.0).toFloat()),
         instrument = j.optString("instrument"),
+        tunerSensitivity = pick(j.optString("tunerSensitivity"), d.tunerSensitivity),
+        dastgah = Dastgah.entries.firstOrNull { it.name == j.optString("dastgah") },
+        dastgahVoice = pick(j.optString("dastgahVoice"), d.dastgahVoice),
         liveText = j.optBoolean("liveText"),
         language = pick(j.optString("language"), d.language),
         engine = pick(j.optString("engine"), d.engine),
