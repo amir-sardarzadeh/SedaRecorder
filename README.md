@@ -63,6 +63,12 @@ Everything stays on the phone. No ads, no account.
 - Light and dark, following the phone. Also sideways, on tablets and with large text.
 - The home screen widget and the floating buttons have the same look.
 
+## What's new in 1.3
+
+- The tuner has separate octave and note scrollers for chromatic reference playback.
+- Seven Persian dastgāhs have reference notes in synthesized piano, ney, violin and tār.
+- Settings → Notes and tuning has three pitch sensitivity levels. Use Low for a steadier reading with vibrato.
+
 ## What's new in 1.2
 
 - Every page, icon, the widget, the floating buttons and the app icon are redesigned. Nothing was removed.
