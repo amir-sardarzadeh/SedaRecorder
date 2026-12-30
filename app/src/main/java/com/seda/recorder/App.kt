@@ -3,6 +3,7 @@ package com.seda.recorder
 import android.app.Application
 import android.content.Context
 import com.seda.recorder.library.Library
+import com.seda.recorder.library.Scores
 import com.seda.recorder.library.SoundMaps
 import com.seda.recorder.play.Playback
 import com.seda.recorder.record.Phase
@@ -21,6 +22,7 @@ class App : Application() {
     val options by lazy { OptionStore(this) }
     val library by lazy { Library(this) }
     val maps by lazy { SoundMaps(this) }
+    val scores by lazy { Scores(this) }
     val models by lazy { Models(this) }
 
     /** The id of a recording that was rescued after the app had been stopped by force. */

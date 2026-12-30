@@ -160,6 +160,7 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onTrash: () -> Unit, modifier: Modifie
             }
             search != null -> SearchField(search.orEmpty(), { search = it }) { search = null }
             else -> MainTitle(stringResource(R.string.recordings)) {
+                IconButton({ import.launch(arrayOf("audio/*", "video/*")) }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.import_files)) }
                 IconButton({ search = "" }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search)) }
                 Box {
                     IconButton({ menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more)) }
@@ -171,7 +172,6 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onTrash: () -> Unit, modifier: Modifie
                             )
                         }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                        DropdownMenuItem({ Text(stringResource(R.string.import_files)) }, { menu = false; import.launch(arrayOf("audio/*", "video/*")) }, leadingIcon = { SmallIcon(R.drawable.ic_download) })
                         if (Library.CAN_UNDO) {
                             DropdownMenuItem({ Text(stringResource(R.string.trash)) }, { menu = false; onTrash() }, leadingIcon = { SmallIcon(R.drawable.ic_delete) })
                         }

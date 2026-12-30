@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.TextureView
 import androidx.annotation.OptIn
@@ -28,6 +29,7 @@ import com.seda.recorder.MainActivity
 import com.seda.recorder.R
 import com.seda.recorder.library.Recording
 import com.seda.recorder.sound.EqSettings
+import kotlin.math.min
 import kotlin.math.pow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -102,7 +104,25 @@ object Playback {
         this.context = context
     }
 
-    val seconds: Float get() = if (created) player.currentPosition / 1000f else 0f
+    // The player tells its place only a few times a second. What it said last, when that was, and what was shown since.
+    private var told = -1L
+    private var toldAt = 0L
+    private var shown = 0f
+
+    /** Where it is now. Between two reports of the player it is calculated, so that a needle glides instead of jumping. */
+    val seconds: Float get() {
+        if (!created) return 0f
+        val place = player.currentPosition
+        val now = SystemClock.elapsedRealtime()
+        if (place != told || !player.isPlaying) {
+            told = place
+            toldAt = now
+        }
+        val exact = (place + min(now - toldAt, 500L) * player.playbackParameters.speed) / 1000f
+        // A report that comes a moment late must not move the needle back. A real jump does.
+        shown = if (player.isPlaying && exact < shown && exact > shown - 0.15f) shown else exact
+        return shown
+    }
 
     /** Loads a recording without starting it. Speed and equalizer stay as they were set last. */
     fun open(recording: Recording) {
@@ -138,7 +158,11 @@ object Playback {
         current.update { it.copy(recording = null, playing = false) }
     }
 
-    fun seek(seconds: Float) = player.seekTo((seconds * 1000).toLong().coerceAtLeast(0))
+    fun seek(seconds: Float) {
+        player.seekTo((seconds * 1000).toLong().coerceAtLeast(0))
+        told = -1
+        shown = 0f
+    }
 
     fun jump(seconds: Float) = seek((this.seconds + seconds).coerceIn(0f, maxOf(0f, player.duration / 1000f)))
 
@@ -176,6 +200,12 @@ object Playback {
                 else -> it.copy(loopStart = null, loopEnd = null)
             }
         }
+        watchLoop()
+    }
+
+    /** Repeats what lies between two moments, or nothing. */
+    fun setLoop(start: Float?, end: Float?) {
+        current.update { it.copy(loopStart = start, loopEnd = end) }
         watchLoop()
     }
 

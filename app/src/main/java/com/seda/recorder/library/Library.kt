@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import com.seda.recorder.R
+import com.seda.recorder.app
 import com.seda.recorder.files.FileType
 import com.seda.recorder.files.Shelf
 import com.seda.recorder.files.Storage
@@ -108,6 +109,7 @@ class Library(private val context: Context) {
         details.delete(recording.id)
         TranscriptStore(context).delete(recording.id)
         SoundMaps(context).file(recording.id).delete()
+        context.app.scores.delete(recording.id)
     }
 
     private fun load() {

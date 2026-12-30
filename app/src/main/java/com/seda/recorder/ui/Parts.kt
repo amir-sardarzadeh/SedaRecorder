@@ -112,10 +112,7 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, modifier: Modifier =
                 Modifier.weight(1f).clip(CircleShape).selectable(value == selected, role = Role.RadioButton) { onSelect(value) }.heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                 Alignment.Center,
             ) {
-                Text(
-                    label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
-                    color = if (value == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FitText(label, MaterialTheme.typography.labelLarge, color = if (value == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

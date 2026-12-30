@@ -28,8 +28,8 @@ android {
         applicationId = "com.seda.recorder"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         ndk { abiFilters += processors }
 
         fun url(name: String, real: String, mockPath: String) =
@@ -72,7 +72,11 @@ android {
     }
 
     // Packed libraries make the download a third of the size.
-    packaging { jniLibs.useLegacyPackaging = true }
+    packaging {
+        jniLibs.useLegacyPackaging = true
+        // Both speech recognition and sheet music bring this one along, and no phone needs it.
+        jniLibs.excludes += "lib/x86/**"
+    }
 }
 
 tasks.withType<Test>().configureEach {
@@ -91,6 +95,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.2")
     implementation("androidx.media3:media3-session:1.11.2")
     implementation("org.apache.commons:commons-compress:1.28.0") // unpacks speech models
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0") // runs the networks that write sheet music
     implementation(files("libs/sherpa-onnx.aar")) // speech recognition, github.com/k2-fsa/sherpa-onnx 2.0.4
 
     testImplementation("junit:junit:4.13.2")

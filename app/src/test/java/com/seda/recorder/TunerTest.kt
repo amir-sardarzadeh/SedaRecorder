@@ -85,8 +85,10 @@ class TunerTest {
             val detector = PitchDetector(rate)
             val block = FloatArray(detector.window)
             val tone = ReferenceTone(frequency, rate, voice)
-            repeat(2) { assertEquals(block.size, tone.fill(block)) }
-            assertEquals(voice.name, frequency, detector.detect(block), 0.5f)
+            assertEquals(block.size, tone.fill(block))
+            // The breath of the ney is random, so a single moment can be a little off.
+            val heard = List(5) { assertEquals(block.size, tone.fill(block)); detector.detect(block) }.sorted()
+            assertEquals(voice.name, frequency, heard[2], 0.5f)
         }
     }
 

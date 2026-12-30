@@ -68,6 +68,7 @@ import com.seda.recorder.ui.RecordScreen
 import com.seda.recorder.ui.ScreenScreen
 import com.seda.recorder.ui.SedaTheme
 import com.seda.recorder.ui.SettingsScreen
+import com.seda.recorder.ui.SheetScreen
 import com.seda.recorder.ui.SpeechScreen
 import com.seda.recorder.ui.TrashScreen
 import com.seda.recorder.ui.TunerScreen
@@ -141,6 +142,7 @@ private const val TRASH = "trash"
 private const val CALLS = "calls"
 private const val PLAYER = "player/"
 private const val WATCH = "watch/"
+private const val SHEET = "sheet/"
 
 @Composable
 private fun Screens(recordNow: Boolean, onRecording: () -> Unit, showScreen: Boolean, onScreen: () -> Unit) {
@@ -152,7 +154,11 @@ private fun Screens(recordNow: Boolean, onRecording: () -> Unit, showScreen: Boo
     val holder = rememberSaveableStateHolder()
     fun open(screen: String) { stack = stack + screen }
     fun back() {
-        if (stack.lastOrNull()?.startsWith(PLAYER) == true) Playback.pause()
+        val top = stack.lastOrNull()
+        if (top?.startsWith(PLAYER) == true) {
+            Playback.pause()
+            holder.removeState(top)
+        }
         stack = stack.dropLast(1)
     }
     fun play(id: Long) { stack = stack.filter { !it.startsWith(PLAYER) } + "$PLAYER$id" }
@@ -225,8 +231,11 @@ private fun Screens(recordNow: Boolean, onRecording: () -> Unit, showScreen: Boo
         TRASH -> TrashScreen(::back)
         else -> if (top.startsWith(WATCH)) {
             WatchScreen(top.removePrefix(WATCH).toLong(), ::back)
-        } else {
-            PlayerScreen(top.removePrefix(PLAYER).toLong(), ::back, ::play, { open(PLAYER_EQ) }, { open(SPEECH) }, { open(WATCH + top.removePrefix(PLAYER)) })
+        } else if (top.startsWith(SHEET)) {
+            SheetScreen(top.removePrefix(SHEET).toLong(), ::back)
+        } else holder.SaveableStateProvider(top) {
+            // Back from the sheet or the equalizer, the player shows the same tab as before.
+            PlayerScreen(top.removePrefix(PLAYER).toLong(), ::back, ::play, { open(PLAYER_EQ) }, { open(SPEECH) }, { open(WATCH + top.removePrefix(PLAYER)) }, { open(SHEET + top.removePrefix(PLAYER)) })
         }
     } }
 }

@@ -86,10 +86,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Info(val label: Int) { TEXT(R.string.tab_text), NOTES(R.string.tab_notes), MARKERS(R.string.tab_markers) }
+private enum class Info(val label: Int) { TEXT(R.string.tab_text), NOTES(R.string.tab_notes), SHEET(R.string.tab_sheet), MARKERS(R.string.tab_markers) }
 
 @Composable
-fun PlayerScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit, onEq: () -> Unit, onModels: () -> Unit, onWatch: () -> Unit) {
+fun PlayerScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit, onEq: () -> Unit, onModels: () -> Unit, onWatch: () -> Unit, onSheet: () -> Unit) {
     val context = LocalContext.current
     val app = context.app
     val library = app.library
@@ -109,6 +109,7 @@ fun PlayerScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit, onEq: () 
     var needle by remember(id) { mutableFloatStateOf(0f) }
     val length = maxOf(drawing.map?.seconds ?: 0f, recording.seconds, 0.1f)
     val window = remember(id, length) { TimeWindow(length) }
+    val sheet = sheetOf(recording)
     var tab by rememberSaveable { mutableStateOf(Info.TEXT) }
     var pictures by rememberSaveable { mutableStateOf(true) }
 
@@ -132,7 +133,7 @@ fun PlayerScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit, onEq: () 
     val sound = @Composable { modifier: Modifier ->
         RecordingBoxes(
             drawing, window, { needle }, ::seek, recording.details.markers, state.loopStart to state.loopEnd,
-            options.playerView, { view -> app.options.change { it.copy(playerView = view) } }, options.notes, modifier,
+            options.playerView, { view -> app.options.change { it.copy(playerView = view) } }, options.notes, sheet?.score?.takeIf { it.notes.isNotEmpty() }, state.playing, modifier,
         )
     }
     val boxes = @Composable { modifier: Modifier ->
@@ -154,6 +155,7 @@ fun PlayerScreen(id: Long, onBack: () -> Unit, onOpen: (Long) -> Unit, onEq: () 
                 when (tab) {
                     Info.TEXT -> TranscriptTab(recording, { needle }, ::seek, onModels)
                     Info.NOTES -> NotesTab(recording, drawing.map.takeIf { drawing.done }, options.notes, ::seek)
+                    Info.SHEET -> SheetTab(recording, onSheet)
                     Info.MARKERS -> MarkersTab(recording, { needle }, ::seek)
                 }
             }

@@ -36,7 +36,7 @@ enum class MicMode(@StringRes val label: Int, @StringRes val note: Int, val sour
 
 /** What the lower box on the recording screen shows. */
 enum class FrequencyView(@StringRes val label: Int) {
-    SPECTRUM(R.string.view_spectrum), HISTORY(R.string.view_history), NOTES(R.string.view_notes)
+    SPECTRUM(R.string.view_spectrum), HISTORY(R.string.view_history), NOTES(R.string.view_notes), SHEET(R.string.view_sheet)
 }
 
 /** The sounds in a screen recording. */

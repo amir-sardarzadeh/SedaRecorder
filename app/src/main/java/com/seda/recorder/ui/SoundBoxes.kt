@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,27 +57,33 @@ import com.seda.recorder.R
 import com.seda.recorder.library.Drawing
 import com.seda.recorder.library.SoundMap
 import com.seda.recorder.record.Recorder
+import com.seda.recorder.score.Score
+import com.seda.recorder.sound.Columns
 import com.seda.recorder.sound.EqSettings
 import com.seda.recorder.sound.Equalizer
+import com.seda.recorder.sound.HeldNote
 import com.seda.recorder.sound.MapFormat
 import com.seda.recorder.sound.NoteStyle
 import com.seda.recorder.sound.Notes
 import com.seda.recorder.sound.SoundAnalyzer
 import com.seda.recorder.sound.decibels
+import com.seda.recorder.sound.heldNotes
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 private val HEADER = 48.dp
 
 @Composable
-private fun SoundBox(title: String, modifier: Modifier, aside: @Composable () -> Unit = {}, content: @Composable (Modifier) -> Unit) {
+private fun SoundBox(title: String?, modifier: Modifier, aside: @Composable () -> Unit = {}, content: @Composable (Modifier) -> Unit) {
     val colors = LocalSoundColors.current
     CompositionLocalProvider(LocalContentColor provides colors.text) {
         Column(modifier.display()) {
             Row(Modifier.fillMaxWidth().height(HEADER).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (title != null) Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 aside()
             }
             content(Modifier.fillMaxWidth().weight(1f))
@@ -85,20 +91,18 @@ private fun SoundBox(title: String, modifier: Modifier, aside: @Composable () ->
     }
 }
 
-/** With very large text there is only room for the three choices, which say enough. */
+/** Switches the frequency box between its four pictures. They fill the line, so there is no title. */
 @Composable
-private fun frequencyTitle() = if (LocalDensity.current.fontScale > 1.25f) "" else stringResource(R.string.frequencies)
-
-/** Switches the frequency box between its three pictures. */
-@Composable
-private fun ViewTabs(view: FrequencyView, onView: (FrequencyView) -> Unit) = Row(Modifier.selectableGroup()) {
+private fun ViewTabs(view: FrequencyView, onView: (FrequencyView) -> Unit) = Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.SpaceBetween) {
     val colors = LocalSoundColors.current
     for (entry in FrequencyView.entries) {
+        val label = stringResource(entry.label)
         Box(
-            Modifier.minimumInteractiveComponentSize().clip(CircleShape).background(if (entry == view) colors.raised else Color.Transparent)
+            // With large text every word gets room for its length, so that the last one isn't squeezed.
+            Modifier.weight(label.length + 4f, false).minimumInteractiveComponentSize().clip(CircleShape).background(if (entry == view) colors.raised else Color.Transparent)
                 .selectable(entry == view, role = Role.Tab) { onView(entry) }.padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Text(stringResource(entry.label), maxLines = 1, style = MaterialTheme.typography.labelLarge, color = if (entry == view) colors.left else colors.label)
+            FitText(label, MaterialTheme.typography.labelLarge, color = if (entry == view) colors.left else colors.label)
         }
     }
 }
@@ -117,6 +121,9 @@ fun NoteLabel(pitch: Float, style: NoteStyle) {
         color = if (abs(cents) <= 10) colors.left else colors.right,
     )
 }
+
+/** On the sheet, the free space between the two staves is the only place where the label hides no notes. */
+private fun labelPlace(view: FrequencyView) = if (view == FrequencyView.SHEET) Alignment.CenterEnd else Alignment.TopEnd
 
 /** What the microphone hears now: the waveform in one box, the frequencies in the other. */
 @Composable
@@ -141,10 +148,11 @@ fun LiveBoxes(
             }
         }
         SoundBox(
-            frequencyTitle(), Modifier.weight(0.58f),
+            null, Modifier.weight(0.58f),
             aside = { ViewTabs(view, onView) },
         ) { inner ->
             val image = remember { HeatImage() }
+            val sheet = rememberScorePainter()
             val range = remember { KeyRange() }
             val held = remember { FloatArray(SoundAnalyzer.LINE_POINTS) { -120f } }
             LaunchedEffect(view) {
@@ -164,9 +172,14 @@ fun LiveBoxes(
                         }
                         FrequencyView.HISTORY -> history(painter, image, live.columns, first, columns)
                         FrequencyView.NOTES -> notes(painter, colors, image, live.columns, first, columns, range, notes)
+                        FrequencyView.SHEET -> {
+                            // The notes of the last seconds are found again with every new piece of sound.
+                            val from = maxOf(0L, count.value - (span * 1.2f * MapFormat.COLUMNS_PER_SECOND).toLong())
+                            liveStaff(sheet, colors, heldIn(live.columns, from, count.value), (first / MapFormat.COLUMNS_PER_SECOND - from.toDouble() / MapFormat.COLUMNS_PER_SECOND).toFloat(), span, null, notes)
+                        }
                     }
                 }
-                Box(Modifier.align(Alignment.TopEnd).padding(horizontal = 12.dp, vertical = 4.dp)) { LiveNote(live.count, notes) }
+                Box(Modifier.align(labelPlace(view)).padding(horizontal = 12.dp, vertical = 4.dp)) { LiveNote(live.count, notes) }
             }
         }
     }
@@ -215,7 +228,7 @@ private fun Modifier.dragKeys(range: KeyRange) = pointerInput(range) {
 @Composable
 fun RecordingBoxes(
     drawing: Drawing, window: TimeWindow, needle: () -> Float, onSeek: (Float) -> Unit, markers: List<Float>, loop: Pair<Float?, Float?>,
-    view: FrequencyView, onView: (FrequencyView) -> Unit, notes: NoteStyle, modifier: Modifier = Modifier,
+    view: FrequencyView, onView: (FrequencyView) -> Unit, notes: NoteStyle, score: Score?, playing: Boolean, modifier: Modifier = Modifier,
 ) {
     val map = drawing.map
     val colors = LocalSoundColors.current
@@ -257,14 +270,24 @@ fun RecordingBoxes(
                 }
             }
         }
-        SoundBox(frequencyTitle(), Modifier.weight(0.58f), aside = { ViewTabs(view, onView) }) { inner ->
+        SoundBox(null, Modifier.weight(0.58f), aside = { ViewTabs(view, onView) }) { inner ->
             Box(inner.semantics { contentDescription = frequencyText }) {
-                if (map != null) {
+                if (view == FrequencyView.SHEET && score != null) {
+                    // The finished sheet, with its bars, takes the place of the first impression.
+                    SheetRows(score, needle, playing, PaperColors(colors.text, colors.needle, colors.right, colors.needle), null, onSeek, null, Modifier.fillMaxSize(), 5.6.dp)
+                } else if (map != null) {
                     if (view == FrequencyView.SPECTRUM) {
                         SoundCanvas(Modifier.fillMaxSize()) {
                             storedLine(map, (needle() * PER_SECOND).toLong(), line)
                             spectrum(painter, colors, line, null)
                         }
+                    } else if (view == FrequencyView.SHEET) {
+                        val sheet = rememberScorePainter()
+                        val held by produceState(emptyList<HeldNote>(), map) { value = withContext(Dispatchers.Default) { heldNotes(map.pitches(), 0.02f) } }
+                        // A whole song on one line would be a grey stripe, so this shows a few seconds at a time.
+                        val span = minOf(window.span, 7f)
+                        val from = if (window.span <= 7f) window.from else (needle() - span * 0.3f).coerceIn(0f, maxOf(0f, window.length - span))
+                        SoundCanvas(Modifier.fillMaxSize().timeGestures(window, onSeek)) { liveStaff(sheet, colors, held, from, span, needle(), notes) }
                     } else {
                         Box(Modifier.fillMaxSize().timeGestures(window, onSeek)) {
                             SoundCanvas(Modifier.fillMaxSize().then(still)) {
@@ -276,13 +299,22 @@ fun RecordingBoxes(
                             SoundCanvas(Modifier.fillMaxSize()) { needle(colors, (needle() - window.from) / window.span * size.width) }
                         }
                     }
-                    Box(Modifier.align(Alignment.TopEnd).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Box(Modifier.align(labelPlace(view)).padding(horizontal = 12.dp, vertical = 4.dp)) {
                         StoredNote(map, needle, notes)
                     }
                 }
             }
         }
     }
+}
+
+/** The notes between two columns, in seconds after the first. */
+private fun heldIn(columns: Columns, from: Long, to: Long): List<HeldNote> {
+    val pitches = FloatArray(((to - from) * MapFormat.PITCHES).toInt()) { i ->
+        val at = columns.offset(from + i / MapFormat.PITCHES)
+        if (at < 0) 0f else columns.format.pitch(columns.buffer, at, i % MapFormat.PITCHES)
+    }
+    return heldNotes(pitches, 1f / (MapFormat.COLUMNS_PER_SECOND * MapFormat.PITCHES))
 }
 
 private const val PER_SECOND = MapFormat.COLUMNS_PER_SECOND.toDouble()
